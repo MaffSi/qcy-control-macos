@@ -1,9 +1,39 @@
+
 #!/bin/zsh
 set -e
+
 cd "$(dirname "$0")"
+
 APP="QCY Kontrol.app"
-rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
-swiftc -O -parse-as-library -target arm64-apple-macos13 QCYKontrol.swift -framework IOBluetooth -o "$APP/Contents/MacOS/QCYKontrol"
+EXEC="QCYKontrol"
+
+rm -rf "$APP"
+mkdir -p "$APP/Contents/MacOS"
+
+# Build Intel
+swiftc -O -parse-as-library \
+  -target x86_64-apple-macos13 \
+  QCYKontrol.swift \
+  -framework IOBluetooth \
+  -o "$EXEC-intel"
+
+# Build Apple Silicon
+swiftc -O -parse-as-library \
+  -target arm64-apple-macos13 \
+  QCYKontrol.swift \
+  -framework IOBluetooth \
+  -o "$EXEC-arm"
+
+# Create Universal Binary
+lipo -create \
+  "$EXEC-intel" \
+  "$EXEC-arm" \
+  -output "$APP/Contents/MacOS/$EXEC"
+
+# Clean temporary binaries
+rm -f "$EXEC-intel" "$EXEC-arm"
+
+# Create Info.plist
 cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -19,5 +49,12 @@ cat > "$APP/Contents/Info.plist" <<PL
 <key>NSBluetoothAlwaysUsageDescription</key><string>QCY kulaklığınızın ayarlarını değiştirmek için Bluetooth gerekiyor.</string>
 </dict></plist>
 PL
+
+# Sign app
 codesign --force --deep -s - "$APP"
+
+# Verify architectures
+echo "Architectures:"
+lipo -archs "$APP/Contents/MacOS/$EXEC"
+
 echo "OK: $PWD/$APP"
